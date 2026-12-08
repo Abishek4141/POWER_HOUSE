@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard | POWER HOUSE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="site-header scrolled">
+    <nav class="navbar container" aria-label="Admin Navigation">
+      <a href="index.html" class="brand-logo"><span class="brand-text">POWER <span>HOUSE</span></span></a>
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-outline btn-sm">Public Site</a>
+        <div id="nav-auth-slot" class="nav-auth-group"></div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="dashboard-main" id="admin-dashboard-root">
+    <div class="container">
+      <div class="dashboard-header">
+        <div>
+          <span class="section-eyebrow">PROTECTED ADMIN CONSOLE</span>
+          <h1>POWER HOUSE <span class="text-red">ADMINISTRATION</span></h1>
+        </div>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open FastAPI Swagger Docs</a>
+      </div>
+
+      <!-- Admin KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Total Members</div><div class="kpi-value" id="adm-total-members">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Active Subscriptions</div><div class="kpi-value" id="adm-active-subs">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Simulated Revenue</div><div class="kpi-value" id="adm-revenue">$0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Trainers</div><div class="kpi-value" id="adm-trainers">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Classes</div><div class="kpi-value" id="adm-classes">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Confirmed Bookings</div><div class="kpi-value" id="adm-bookings">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Contact Messages</div><div class="kpi-value" id="adm-messages">0</div></div>
+      </div>
+
+      <div class="dash-tabs" role="tablist">
+        <button class="dash-tab active" data-tab="adm-trainers">Trainers</button>
+        <button class="dash-tab" data-tab="adm-classes">Classes</button>
+        <button class="dash-tab" data-tab="adm-plans">Membership Plans</button>
+        <button class="dash-tab" data-tab="adm-members">Members</button>
+        <button class="dash-tab" data-tab="adm-bookings">Class Bookings</button>
+        <button class="dash-tab" data-tab="adm-messages">Contact Messages</button>
+      </div>
+
+      <!-- Trainers Management -->
+      <section class="dash-panel active" id="panel-adm-trainers">
+        <div class="dash-card">
+          <h2>Add / Update Trainer</h2>
+          <form id="adm-trainer-form">
+            <input type="hidden" id="adm-trainer-id" />
+            <div class="form-row">
+              <div class="form-group"><label for="adm-trainer-name">Name *</label><input type="text" id="adm-trainer-name" required /></div>
+              <div class="form-group"><label for="adm-trainer-spec">Specialization *</label><input type="text" id="adm-trainer-spec" required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="adm-trainer-exp">Experience (Years) *</label><input type="number" id="adm-trainer-exp" min="0" max="50" required /></div>
+              <div class="form-group"><label for="adm-trainer-email">Email *</label><input type="email" id="adm-trainer-email" required /></div>
+            </div>
+            <div class="form-group"><label for="adm-trainer-bio">Bio *</label><textarea id="adm-trainer-bio" rows="2" required></textarea></div>
+            <button type="submit" id="adm-trainer-submit" class="btn btn-primary">Add Trainer</button>
+            <button type="button" id="adm-trainer-cancel" class="btn btn-outline" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+
+        <div class="dash-card">
+          <h2>All Trainers</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Name</th><th>Specialization</th><th>Exp</th><th>Email</th><th>Actions</th></tr></thead>
+              <tbody id="adm-trainers-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Classes Management -->
+      <section class="dash-panel" id="panel-adm-classes">
+        <div class="dash-card">
+          <h2>Add / Update Gym Class</h2>
+          <form id="adm-class-form">
+            <input type="hidden" id="adm-class-id" />
+            <div class="form-row">
+              <div class="form-group"><label for="adm-class-title">Class Title *</label><input type="text" id="adm-class-title" required /></div>
+              <div class="form-group"><label for="adm-class-cat">Category *</label><input type="text" id="adm-class-cat" placeholder="Strength, HIIT, CrossFit, Yoga..." required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="adm-class-trainer">Trainer *</label><select id="adm-class-trainer" required></select></div>
+              <div class="form-group"><label for="adm-class-date">Date *</label><input type="date" id="adm-class-date" required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="adm-class-time">Time *</label><input type="text" id="adm-class-time" placeholder="06:00 PM - 07:00 PM" required /></div>
+              <div class="form-group"><label for="adm-class-cap">Capacity *</label><input type="number" id="adm-class-cap" min="1" max="150" value="20" required /></div>
+            </div>
+            <button type="submit" id="adm-class-submit" class="btn btn-primary">Add Class</button>
+            <button type="button" id="adm-class-cancel" class="btn btn-outline" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+
+        <div class="dash-card">
+          <h2>All Scheduled Classes</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Class</th><th>Trainer</th><th>Schedule</th><th>Enrolled / Cap</th><th>Actions</th></tr></thead>
+              <tbody id="adm-classes-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Plans Management -->
+      <section class="dash-panel" id="panel-adm-plans">
+        <div class="dash-card">
+          <h2>Add / Update Membership Plan</h2>
+          <form id="adm-plan-form">
+            <input type="hidden" id="adm-plan-id" />
+            <div class="form-row">
+              <div class="form-group"><label for="adm-plan-name">Plan Name *</label><input type="text" id="adm-plan-name" required /></div>
+              <div class="form-group"><label for="adm-plan-tier">Tier *</label><input type="text" id="adm-plan-tier" placeholder="Basic / Standard / Premium" required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="adm-plan-monthly">Monthly Price ($) *</label><input type="number" id="adm-plan-monthly" step="0.01" min="1" required /></div>
+              <div class="form-group"><label for="adm-plan-yearly">Yearly Price ($) *</label><input type="number" id="adm-plan-yearly" step="0.01" min="1" required /></div>
+            </div>
+            <div class="form-group"><label for="adm-plan-desc">Description *</label><input type="text" id="adm-plan-desc" required /></div>
+            <button type="submit" id="adm-plan-submit" class="btn btn-primary">Add Plan</button>
+            <button type="button" id="adm-plan-cancel" class="btn btn-outline" style="display:none;">Cancel Edit</button>
+          </form>
+        </div>
+
+        <div class="dash-card">
+          <h2>All Membership Plans</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Plan</th><th>Monthly</th><th>Yearly</th><th>Actions</th></tr></thead>
+              <tbody id="adm-plans-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Members Management -->
+      <section class="dash-panel" id="panel-adm-members">
+        <div class="dash-card">
+          <h2>Registered Members</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Goal</th><th>Membership</th><th>Actions</th></tr></thead>
+              <tbody id="adm-members-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bookings Management -->
+      <section class="dash-panel" id="panel-adm-bookings">
+        <div class="dash-card">
+          <h2>All Class Bookings</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Member</th><th>Class</th><th>Schedule</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="adm-bookings-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact Messages -->
+      <section class="dash-panel" id="panel-adm-messages">
+        <div class="dash-card">
+          <h2>Contact &amp; Inquiry Messages</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Sender</th><th>Type</th><th>Subject</th><th>Message</th><th>Date</th></tr></thead>
+              <tbody id="adm-messages-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>

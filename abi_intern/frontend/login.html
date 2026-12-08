@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login | POWER HOUSE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="site-header scrolled">
+    <nav class="navbar container" aria-label="Auth Navigation">
+      <a href="index.html" class="brand-logo"><span class="brand-text">POWER <span>HOUSE</span></span></a>
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-outline btn-sm">Back to Home</a>
+        <a href="register.html" class="btn btn-primary btn-sm">Create Account</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="auth-page">
+    <div class="auth-container">
+      <div class="auth-card">
+        <span class="section-eyebrow">MEMBER &amp; ADMIN ACCESS</span>
+        <h1>WELCOME <span class="text-red">BACK</span></h1>
+        <p>Sign in with your POWER HOUSE credentials to access your Member Dashboard or Admin Portal.</p>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label for="login-email">Email Address *</label>
+            <input type="email" id="login-email" placeholder="you@example.com" required autocomplete="email" />
+          </div>
+
+          <div class="form-group">
+            <label for="login-password">Password *</label>
+            <div class="password-wrap">
+              <input type="password" id="login-password" placeholder="Enter your password" required autocomplete="current-password" />
+              <button type="button" class="toggle-password-btn" data-target="login-password">SHOW</button>
+            </div>
+          </div>
+
+          <div class="form-feedback" id="login-feedback" aria-live="polite"></div>
+          <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        </form>
+
+        <div class="auth-footer-links">
+          New to POWER HOUSE? <a href="register.html">Register a Member Account</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

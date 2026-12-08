@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register | POWER HOUSE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="site-header scrolled">
+    <nav class="navbar container" aria-label="Registration Navigation">
+      <a href="index.html" class="brand-logo"><span class="brand-text">POWER <span>HOUSE</span></span></a>
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-outline btn-sm">Back to Home</a>
+        <a href="login.html" class="btn btn-primary btn-sm">Login</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="auth-page">
+    <div class="auth-container" style="max-width:560px;">
+      <div class="auth-card">
+        <span class="section-eyebrow">START YOUR TRANSFORMATION</span>
+        <h1>JOIN <span class="text-red">POWER HOUSE</span></h1>
+        <p>Create your member account to book classes, activate memberships, and track workouts &amp; BMI history.</p>
+
+        <form id="register-form" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-name">Full Name *</label>
+              <input type="text" id="reg-name" placeholder="Alex Morgan" required autocomplete="name" />
+            </div>
+            <div class="form-group">
+              <label for="reg-phone">Phone Number</label>
+              <input type="tel" id="reg-phone" placeholder="+1 555 234 5678" autocomplete="tel" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-email">Email Address *</label>
+            <input type="email" id="reg-email" placeholder="alex@example.com" required autocomplete="email" />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-goal">Primary Goal</label>
+              <select id="reg-goal">
+                <option value="Muscle Building">Muscle Building</option>
+                <option value="Fat Loss">Fat Loss</option>
+                <option value="Strength">Strength</option>
+                <option value="General Fitness" selected>General Fitness</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="reg-level">Fitness Level</label>
+              <select id="reg-level">
+                <option value="Beginner" selected>Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-password">Password * (min 6 chars)</label>
+              <div class="password-wrap">
+                <input type="password" id="reg-password" placeholder="Create password" required autocomplete="new-password" />
+                <button type="button" class="toggle-password-btn" data-target="reg-password">SHOW</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="reg-confirm">Confirm Password *</label>
+              <div class="password-wrap">
+                <input type="password" id="reg-confirm" placeholder="Repeat password" required autocomplete="new-password" />
+                <button type="button" class="toggle-password-btn" data-target="reg-confirm">SHOW</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-feedback" id="register-feedback" aria-live="polite"></div>
+          <button type="submit" class="btn btn-primary btn-full">Create Member Account</button>
+        </form>
+
+        <div class="auth-footer-links">
+          Already registered? <a href="login.html">Sign In Here</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Member Dashboard | POWER HOUSE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <header class="site-header scrolled">
+    <nav class="navbar container" aria-label="Member Dashboard Navigation">
+      <a href="index.html" class="brand-logo"><span class="brand-text">POWER <span>HOUSE</span></span></a>
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-outline btn-sm">Gym Home</a>
+        <div id="nav-auth-slot" class="nav-auth-group"></div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="dashboard-main" id="member-dashboard-root">
+    <div class="container">
+      <div class="dashboard-header">
+        <div>
+          <span class="section-eyebrow">MEMBER PORTAL</span>
+          <h1>WELCOME, <span class="text-red" id="dash-welcome-name">ATHLETE</span></h1>
+        </div>
+        <button type="button" class="btn btn-dark-glow open-benz-trigger">&#10022; Ask BENZ AI</button>
+      </div>
+
+      <!-- KPI Overview Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Active Membership</div>
+          <div class="kpi-value" id="kpi-membership">Loading...</div>
+          <div class="kpi-sub" id="kpi-expiry">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Confirmed Classes</div>
+          <div class="kpi-value" id="kpi-bookings">0</div>
+          <div class="kpi-sub">Active seat reservations</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Workouts Logged</div>
+          <div class="kpi-value" id="kpi-workouts">0</div>
+          <div class="kpi-sub">Tracked training sessions</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Latest BMI</div>
+          <div class="kpi-value" id="kpi-bmi">—</div>
+          <div class="kpi-sub" id="kpi-bmi-cat">No BMI recorded</div>
+        </div>
+      </div>
+
+      <!-- Dashboard Section Tabs -->
+      <div class="dash-tabs" role="tablist">
+        <button class="dash-tab active" data-tab="overview">Overview &amp; Membership</button>
+        <button class="dash-tab" data-tab="classes">Booked Classes</button>
+        <button class="dash-tab" data-tab="workouts">Workouts &amp; History</button>
+        <button class="dash-tab" data-tab="bmi">BMI &amp; Progress</button>
+        <button class="dash-tab" data-tab="profile">Profile &amp; Goals</button>
+      </div>
+
+      <!-- Panel 1: Overview & Membership -->
+      <section class="dash-panel active" id="panel-overview">
+        <div class="dash-grid-2">
+          <div class="dash-card">
+            <h2>Membership Status (SQLite)</h2>
+            <div id="membership-status-box" style="display:grid;gap:8px;margin-bottom:20px;"></div>
+
+            <h3>Activate / Switch Membership Plan (Simulated Checkout)</h3>
+            <form id="dash-plan-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="dash-plan-select">Select Plan</label>
+                  <select id="dash-plan-select"></select>
+                </div>
+                <div class="form-group">
+                  <label for="dash-plan-cycle">Billing Cycle</label>
+                  <select id="dash-plan-cycle">
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Activate Selected Plan (Simulated)</button>
+            </form>
+          </div>
+
+          <div class="dash-card">
+            <h2>Personal Recommended Workout Plan</h2>
+            <div id="recommended-plan-box">
+              <div class="loading-box">Loading personal recommendation...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Booked Classes -->
+      <section class="dash-panel" id="panel-classes">
+        <div class="dash-card">
+          <h2>Reserve a New Class</h2>
+          <form id="dash-book-class-form" class="form-row" style="align-items:end;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="dash-class-select">Choose Available Class</label>
+              <select id="dash-class-select"></select>
+            </div>
+            <button type="submit" class="btn btn-primary">Book Seat Now</button>
+          </form>
+        </div>
+
+        <div class="dash-card">
+          <h2>My Class Bookings</h2>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Class</th>
+                  <th>Trainer</th>
+                  <th>Schedule</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="my-bookings-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Workouts & History -->
+      <section class="dash-panel" id="panel-workouts">
+        <div class="dash-grid-2">
+          <div class="dash-card">
+            <h2>Log Completed Workout</h2>
+            <form id="dash-workout-log-form">
+              <div class="form-group">
+                <label for="log-workout-title">Workout Session Title *</label>
+                <input type="text" id="log-workout-title" placeholder="e.g. Upper Body Strength Day" required />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="log-workout-mins">Duration (minutes) *</label>
+                  <input type="number" id="log-workout-mins" placeholder="50" min="5" max="300" required />
+                </div>
+                <div class="form-group">
+                  <label for="log-workout-cals">Est. Calories Burned</label>
+                  <input type="number" id="log-workout-cals" placeholder="350" min="10" max="3000" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Save Workout Session</button>
+            </form>
+          </div>
+
+          <div class="dash-card">
+            <h2>Workout History</h2>
+            <div class="data-table-wrap">
+              <table class="data-table" style="min-width:460px;">
+                <thead>
+                  <tr><th>Workout</th><th>Duration</th><th>Calories</th><th>Date</th></tr>
+                </thead>
+                <tbody id="workout-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 4: BMI & Progress -->
+      <section class="dash-panel" id="panel-bmi">
+        <div class="dash-grid-2">
+          <div class="dash-card">
+            <h2>Record New BMI Measurement</h2>
+            <form id="dash-bmi-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="dash-bmi-height">Height (cm) *</label>
+                  <input type="number" id="dash-bmi-height" placeholder="175" min="80" max="260" step="0.1" required />
+                </div>
+                <div class="form-group">
+                  <label for="dash-bmi-weight">Weight (kg) *</label>
+                  <input type="number" id="dash-bmi-weight" placeholder="72" min="25" max="350" step="0.1" required />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Calculate &amp; Save BMI</button>
+            </form>
+          </div>
+
+          <div class="dash-card">
+            <h2>BMI History</h2>
+            <div class="data-table-wrap">
+              <table class="data-table" style="min-width:480px;">
+                <thead>
+                  <tr><th>Height</th><th>Weight</th><th>BMI</th><th>Category</th><th>Recorded</th></tr>
+                </thead>
+                <tbody id="bmi-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 5: Profile & Goals -->
+      <section class="dash-panel" id="panel-profile">
+        <div class="dash-card" style="max-width:680px;">
+          <h2>Update Profile &amp; Fitness Goals</h2>
+          <form id="dash-profile-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="prof-name">Full Name</label>
+                <input type="text" id="prof-name" required />
+              </div>
+              <div class="form-group">
+                <label for="prof-phone">Phone</label>
+                <input type="tel" id="prof-phone" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="prof-age">Age</label>
+                <input type="number" id="prof-age" min="13" max="110" />
+              </div>
+              <div class="form-group">
+                <label for="prof-gender">Gender</label>
+                <select id="prof-gender">
+                  <option value="">Prefer not to say</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="prof-goal">Fitness Goal</label>
+                <select id="prof-goal">
+                  <option value="Muscle Building">Muscle Building</option>
+                  <option value="Fat Loss">Fat Loss</option>
+                  <option value="Strength">Strength</option>
+                  <option value="General Fitness">General Fitness</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="prof-level">Fitness Level</label>
+                <select id="prof-level">
+                  <option value="Beginner">Beginner</option>
+                  <option value="Intermediate">Intermediate</option>
+                  <option value="Advanced">Advanced</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Profile Changes</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Floating BENZ AI Chatbot -->
+  <button id="benz-fab" class="benz-fab" aria-label="Open BENZ AI Personal Fitness Assistant" aria-expanded="false">
+    <span class="benz-fab-ring" aria-hidden="true"></span>
+    <span class="benz-fab-text">BENZ</span>
+  </button>
+
+  <aside id="benz-window" class="benz-window" role="dialog" aria-label="BENZ Personal Fitness Assistant" aria-hidden="true">
+    <header class="benz-header">
+      <div class="benz-identity">
+        <div class="benz-avatar"><span>B</span><span class="benz-status-dot"></span></div>
+        <div>
+          <div class="benz-title-row"><strong>BENZ</strong><span class="benz-mode-badge" id="benz-mode-badge">Backend AI</span></div>
+          <p class="benz-subtitle">Your Personal Fitness Assistant</p>
+        </div>
+      </div>
+      <div class="benz-controls">
+        <button id="benz-clear" class="benz-ctrl-btn" title="Clear Chat">&times;</button>
+        <button id="benz-minimize" class="benz-ctrl-btn" title="Minimize">&minus;</button>
+        <button id="benz-close" class="benz-ctrl-btn" title="Close">&times;</button>
+      </div>
+    </header>
+    <div class="benz-tagline-bar"><span>"Your Fitness. Your Power. Your AI."</span></div>
+    <div id="benz-messages" class="benz-messages" aria-live="polite"></div>
+    <form id="benz-input-form" class="benz-input-area" autocomplete="off">
+      <input type="text" id="benz-input" placeholder="Ask BENZ about workouts, BMI, classes..." maxlength="400" />
+      <button type="submit" id="benz-send" class="benz-send-btn" aria-label="Send message">&#10148;</button>
+    </form>
+    <div class="benz-footer-note" id="benz-footer-note">Connected to FastAPI /api/chat</div>
+  </aside>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/chatbot.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>
