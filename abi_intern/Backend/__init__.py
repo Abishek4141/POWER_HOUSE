@@ -1,1 +1,0 @@
-"""POWER HOUSE Backend package."""
