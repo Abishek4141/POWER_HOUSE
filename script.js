@@ -1312,10 +1312,11 @@
         typingEl.remove();
         this.appendMessage('bot', reply);
       } catch (err) {
+        console.error('BENZ backend request failed:', err);
         typingEl.remove();
         this.appendMessage(
           'bot',
-          "I hit a brief hiccup! Please try asking again about workouts, diet, calculators, or POWER HOUSE plans."
+          "I'm having trouble reaching the BENZ service right now. Please refresh the page and try again. If the problem continues, the website administrator should check the Render service logs."
         );
       } finally {
         this.isBusy = false;
@@ -1330,8 +1331,14 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: userText, history: this.history.slice(-10) })
         });
-        if (!response.ok) throw new Error('Backend error');
+        if (!response.ok) {
+          const details = await response.text();
+          throw new Error(`BENZ API returned ${response.status}: ${details.slice(0, 240)}`);
+        }
         const data = await response.json();
+        if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
+          throw new Error('BENZ API response did not contain a reply.');
+        }
         return data.reply;
       }
 
