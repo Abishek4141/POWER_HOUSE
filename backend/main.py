@@ -280,9 +280,70 @@ FAQS: list[dict[str, Any]] = [
 ]
 
 
+# Extra phrases make common natural-language and Tanglish questions more reliable.
+# The chatbot is still a curated FAQ assistant, not a generative AI model.
+EXTRA_KEYWORDS: dict[str, list[str]] = {
+    "What is POWER HOUSE?": ["what is power house", "about power house", "tell me about power house", "gym details"],
+    "What are the gym opening hours?": [
+        "gym timing", "gym timings", "gym opening time", "gym open time", "opening time",
+        "closing time", "what time do you open", "what time do you close", "when does the gym open",
+        "when does the gym close", "when is the gym open", "gym eppo open", "gym eppo close",
+        "timing sollu", "time sollu", "gym timing enna", "opening hours", "working hours"
+    ],
+    "Where is POWER HOUSE located?": ["where is the gym", "gym address", "gym location", "gym enga irukku", "location enga", "address sollu"],
+    "How can I contact the gym?": ["gym phone number", "gym contact number", "contact details", "phone number sollu", "how to contact"],
+    "What membership plans are available?": ["membership plan", "membership plans", "plan details", "which plans", "joining plans", "membership plan enna", "plans enna", "join panna plan", "membership evlo"],
+    "What does the Basic plan include?": ["basic plan details", "basic plan benefits", "basic plan la enna irukku"],
+    "What does the Premium plan include?": ["premium plan details", "premium plan benefits", "premium plan la enna irukku"],
+    "What does the Elite plan include?": ["elite plan details", "elite plan benefits", "elite plan la enna irukku"],
+    "Are the membership prices final?": ["membership fees", "monthly fees", "how much is membership", "membership price", "joining fees", "fees evlo", "price evlo"],
+    "Are there discounted billing options?": ["yearly discount", "annual discount", "any offer", "discount irukka", "offer irukka", "payment options"],
+    "How do I register for membership?": ["how to join", "how can i join", "join the gym", "membership registration", "how to register", "membership form", "register panna"],
+    "Is a free trial available?": ["free trial", "trial available", "trial session", "can i visit for free", "free trial irukka"],
+    "Can I book a personal trainer?": ["book a trainer", "personal trainer booking", "need a trainer", "trainer venum", "coach book", "pt booking"],
+    "Who are the trainers?": ["trainer names", "who is the trainer", "coach details", "trainers yaaru"],
+    "What workout programs are offered?": ["workout programs", "gym programs", "available classes", "what classes", "program list", "enna workouts irukku"],
+    "Is there a beginner workout program?": ["beginner workout", "beginner workout plan", "new to gym", "first time gym", "i am a beginner", "how to start gym", "beginner plan", "beginner ah irukken", "gym start panna"],
+    "How often should a beginner work out?": ["how often should i work out", "how many days per week", "workout frequency", "beginner workout frequency", "weekly workout schedule", "week la ethana naal", "how many days should beginners train"],
+    "How can I work toward weight loss?": ["weight loss tips", "lose belly fat", "fat loss tips", "how to lose weight", "weight loss epdi", "weight reduce panna"],
+    "How can I build muscle?": ["muscle gain tips", "how to gain muscle", "build muscles", "muscle gain epdi", "muscle build panna"],
+    "What is a good vegetarian protein source?": ["vegetarian protein", "veg protein", "plant protein", "protein foods veg", "veg protein sources", "veg la protein"],
+    "What are some non-vegetarian protein sources?": ["non veg protein", "non vegetarian protein", "chicken protein", "egg protein", "fish protein", "non veg protein sources"],
+    "How much protein do I need?": ["how much protein", "protein per day", "daily protein requirement", "protein intake", "protein evlo", "protein how many grams", "how many grams of protein"],
+    "What is BMI?": ["what is bmi", "calculate bmi", "bmi meaning", "bmi enna", "bmi calculate panna"],
+    "What is BMR?": ["what is bmr", "bmr meaning", "bmr enna"],
+    "What is TDEE or daily calorie requirement?": ["daily calories", "calorie requirement", "how many calories", "calorie intake", "daily calorie target", "calories evlo"],
+    "How much water should I drink?": ["daily water intake", "how much water per day", "water intake", "water evlo kudikanum", "thanni evlo kudikanum"],
+    "What facilities are available?": ["gym facilities", "available equipment", "what equipment", "locker and shower", "facilities enna"],
+    "Can I join group classes?": ["group classes", "join yoga class", "join zumba", "class timings", "group class schedule"],
+    "How do I send a message to the gym?": ["send enquiry", "send a message", "contact form", "message gym", "enquiry submit panna"],
+    "Does BENZ provide medical advice?": ["medical advice", "injury advice", "is benz a doctor", "can benz diagnose", "doctor advice"],
+}
+
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "can", "do", "does", "for", "from",
+    "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "please", "the",
+    "to", "what", "when", "where", "which", "who", "why", "with", "you", "your", "tell",
+    "about", "benz", "power", "house"
+}
+
+
+def _phrase_present(query: str, phrase: str) -> bool:
+    phrase = phrase.lower().strip()
+    if not phrase:
+        return False
+    # For English / Tanglish phrases, require word boundaries. For Tamil-script aliases,
+    # a direct substring match is used because Python's word tokenizer is not needed.
+    if re.search(r"[a-z0-9]", phrase):
+        return re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", query) is not None
+    return phrase in query
+
+
 def answer_benz(message: str) -> tuple[str, Optional[str]]:
-    q = message.lower().strip()
-    bmi_match = re.search(r"(\d{2,3})\s*(?:cm)?[\s,/]+(\d{2,3}(?:\.\d+)?)\s*(?:kg)?", q)
+    q = re.sub(r"\s+", " ", message.lower()).strip()
+
+    # Handle direct BMI questions such as: "BMI 175 cm 72 kg".
+    bmi_match = re.search(r"(?:bmi\s*)?(\d{2,3})\s*(?:cm)?[\s,/]+(\d{2,3}(?:\.\d+)?)\s*(?:kg)?", q)
     if "bmi" in q and bmi_match:
         height = float(bmi_match.group(1))
         weight = float(bmi_match.group(2))
@@ -294,28 +355,49 @@ def answer_benz(message: str) -> tuple[str, Optional[str]]:
                 "What is BMI?",
             )
 
-    words = set(re.findall(r"[a-z0-9]+", q))
+    if re.fullmatch(r"(hi|hello|hey|yo|hola|vanakkam|வணக்கம்)[!. ]*", q):
+        return "Hey! Welcome to POWER HOUSE. Ask me about gym timings, membership plans, workouts, trainers, nutrition or fitness calculators. 💪", None
+
+    words = set(re.findall(r"[a-z0-9]+", q)) - STOP_WORDS
     best_faq: Optional[dict[str, Any]] = None
-    best_score = 0
+    best_score = 0.0
+
     for faq in FAQS:
-        keyword_words: set[str] = set()
-        for keyword in faq["keywords"]:
-            keyword_words.update(re.findall(r"[a-z0-9]+", keyword.lower()))
-        score = len(words & keyword_words)
-        if faq["question"].lower() in q:
-            score += 4
+        question = faq["question"]
+        candidates = list(faq["keywords"]) + EXTRA_KEYWORDS.get(question, [])
+        score = 0.0
+
+        # Exact phrase matches receive much more weight than isolated words.
+        # Longer phrases are more specific and should win over generic overlaps.
+        for phrase in candidates:
+            phrase = phrase.lower().strip()
+            if _phrase_present(q, phrase):
+                phrase_words = [w for w in re.findall(r"[a-z0-9]+", phrase) if w not in STOP_WORDS]
+                if phrase_words:
+                    score = max(score, 4.0 + (2.0 * len(phrase_words)))
+                else:
+                    score = max(score, 4.0)
+
+        # Add a small score for meaningful individual-word overlap only.
+        # Generic terms such as "gym", "plan" and "workout" do not decide an answer alone.
+        keyword_words = set()
+        for phrase in candidates:
+            keyword_words.update(re.findall(r"[a-z0-9]+", phrase.lower()))
+        meaningful_overlap = words & (keyword_words - STOP_WORDS)
+        score += min(len(meaningful_overlap), 3) * 0.35
+
+        if _phrase_present(q, question.lower()):
+            score += 10.0
+
         if score > best_score:
             best_score = score
             best_faq = faq
 
-    if best_faq and best_score >= 1:
+    if best_faq and best_score >= 4.0:
         return best_faq["answer"], best_faq["question"]
 
-    if any(greeting in q for greeting in ["hi", "hello", "hey", "good morning", "good evening"]):
-        return "Hey! Welcome to POWER HOUSE. Ask me about membership plans, timings, trainers, workouts, nutrition or our fitness calculators.", None
-
     return (
-        "I can help with POWER HOUSE memberships, opening hours, trainers, bookings, workout programs, beginner training, nutrition, BMI, BMR, calories and hydration. Try asking one of those questions, or contact the gym team for anything not covered here.",
+        "I can help with POWER HOUSE gym timings, location, membership plans, bookings, trainers, workout programs, weight loss, muscle gain, diet and protein, BMI, BMR, calories and hydration. Try asking one of these topics in a little more detail, or contact the gym team for anything not covered here.",
         None,
     )
 
@@ -335,6 +417,7 @@ def get_faqs() -> dict[str, Any]:
     return {"count": len(FAQS), "faqs": [{"question": item["question"], "answer": item["answer"]} for item in FAQS]}
 
 
+@app.post("/api/chat")
 @app.post("/api/benz-chat")
 def benz_chat(payload: ChatRequest) -> dict[str, Any]:
     message = payload.message.strip()
