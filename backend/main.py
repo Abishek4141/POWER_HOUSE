@@ -1,0 +1,495 @@
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+from contextlib import contextmanager
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT_DIR / "data"
+DEFAULT_DB = DATA_DIR / "power_house.db"
+DB_PATH = Path(os.getenv("DATABASE_PATH", str(DEFAULT_DB))).expanduser()
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(
+    title="POWER HOUSE Gym API",
+    description="Backend APIs for memberships, bookings, contact forms and the BENZ fitness FAQ assistant.",
+    version="1.0.0",
+)
+
+allowed_origins = [
+    item.strip()
+    for item in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if item.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Key"],
+)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@contextmanager
+def get_connection() -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(DB_PATH, timeout=20)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def init_database() -> None:
+    with get_connection() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                plan TEXT NOT NULL,
+                goal TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'enquiry',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_members_email ON members(email);
+
+            CREATE TABLE IF NOT EXISTS trainer_bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                coach TEXT NOT NULL,
+                booking_date TEXT NOT NULL,
+                time_slot TEXT NOT NULL,
+                email TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'requested',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS trial_bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                visit_date TEXT NOT NULL,
+                program TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'requested',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS contact_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                message TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    init_database()
+
+
+class MemberCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    phone: str = Field(min_length=7, max_length=25)
+    plan: str = Field(min_length=2, max_length=80)
+    goal: str = Field(default="", max_length=250)
+
+
+class MemberUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    email: Optional[str] = Field(default=None, min_length=5, max_length=254)
+    phone: Optional[str] = Field(default=None, min_length=7, max_length=25)
+    plan: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    goal: Optional[str] = Field(default=None, max_length=250)
+    status: Optional[str] = Field(default=None, max_length=30)
+
+
+class TrainerBookingCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=7, max_length=25)
+    coach: str = Field(min_length=2, max_length=120)
+    booking_date: date
+    time_slot: str = Field(min_length=3, max_length=40)
+    email: str = Field(min_length=5, max_length=254)
+
+
+class TrialBookingCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    phone: str = Field(min_length=7, max_length=25)
+    visit_date: date
+    program: str = Field(default="Full Gym Floor Access", max_length=120)
+
+
+class ContactCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    subject: str = Field(min_length=3, max_length=150)
+    message: str = Field(min_length=10, max_length=3000)
+
+
+class NewsletterCreate(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=400)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+
+
+def clean_email(value: str) -> str:
+    email = value.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", email):
+        raise HTTPException(status_code=422, detail="Please enter a valid email address.")
+    return email
+
+
+def clean_phone(value: str) -> str:
+    digits = re.sub(r"\D", "", value)
+    if not 7 <= len(digits) <= 15:
+        raise HTTPException(status_code=422, detail="Please enter a valid phone number.")
+    return value.strip()
+
+
+def require_admin(x_admin_key: Optional[str] = Header(default=None)) -> None:
+    expected = os.getenv("ADMIN_API_KEY", "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin API is disabled. Set ADMIN_API_KEY in the environment first.",
+        )
+    if not x_admin_key or x_admin_key != expected:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing X-Admin-Key.")
+
+
+def insert_row(table: str, values: dict[str, Any]) -> dict[str, Any]:
+    columns = list(values.keys())
+    placeholders = ", ".join("?" for _ in columns)
+    sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
+    with get_connection() as conn:
+        cursor = conn.execute(sql, [values[column] for column in columns])
+        conn.commit()
+        row = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        return dict(row)
+
+
+def list_rows(table: str, limit: int = 100) -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(f"SELECT * FROM {table} ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+PLANS = [
+    {
+        "name": "Basic",
+        "monthly_price": 49,
+        "quarterly_price": 132,
+        "half_yearly_price": 240,
+        "yearly_price": 440,
+        "currency": "USD",
+        "features": ["Gym floor access", "Locker and shower access", "Fitness assessment", "BENZ assistant"],
+    },
+    {
+        "name": "Premium",
+        "monthly_price": 89,
+        "quarterly_price": 240,
+        "half_yearly_price": 438,
+        "yearly_price": 799,
+        "currency": "USD",
+        "features": ["Everything in Basic", "Group classes", "Body composition scans", "2 PT sessions per quarter"],
+    },
+    {
+        "name": "Elite",
+        "monthly_price": 149,
+        "quarterly_price": 399,
+        "half_yearly_price": 730,
+        "yearly_price": 1340,
+        "currency": "USD",
+        "features": ["Everything in Premium", "4 PT sessions per month", "Priority booking", "Nutrition check-ins"],
+    },
+]
+
+FAQS: list[dict[str, Any]] = [
+    {"question": "What is POWER HOUSE?", "keywords": ["about", "powerhouse", "power house", "gym", "club"], "answer": "POWER HOUSE is a fitness club concept with strength and cardio areas, group classes, personal training, fitness calculators, nutrition information and the BENZ fitness assistant."},
+    {"question": "What are the gym opening hours?", "keywords": ["hours", "timing", "open", "close", "opening", "working hours"], "answer": "The sample timetable on this website lists Monday to Saturday from 5:00 AM to 11:00 PM, and Sunday from 6:00 AM to 9:00 PM. Please confirm holiday timings with the gym team."},
+    {"question": "Where is POWER HOUSE located?", "keywords": ["address", "location", "where", "map", "place"], "answer": "The current website shows a placeholder address: 742 Apex Performance Blvd, Metro District, Suite 100. Replace it with the gym's real address before publishing."},
+    {"question": "How can I contact the gym?", "keywords": ["contact", "phone", "call", "email", "reach"], "answer": "The contact section currently contains sample contact information. Please update the placeholder phone number and address with the gym's real details before launch."},
+    {"question": "What membership plans are available?", "keywords": ["membership", "plans", "tiers", "join", "plan"], "answer": "The website has three sample plans: Basic, Premium and Elite. Their displayed monthly sample prices are $49, $89 and $149 respectively. These prices are editable placeholders, not confirmed live prices."},
+    {"question": "What does the Basic plan include?", "keywords": ["basic", "starter", "basic plan"], "answer": "The sample Basic plan includes gym floor access, locker and shower access, one onboarding fitness assessment and BENZ assistant access. The displayed sample monthly price is $49."},
+    {"question": "What does the Premium plan include?", "keywords": ["premium", "popular", "premium plan"], "answer": "The sample Premium plan includes Basic benefits, group classes, body-composition scans, a workout and meal blueprint, two personal-training sessions per quarter and guest passes. The displayed sample monthly price is $89."},
+    {"question": "What does the Elite plan include?", "keywords": ["elite", "vip", "elite plan"], "answer": "The sample Elite plan includes Premium benefits, four personal-training sessions per month, priority locker and booking services, weekly nutrition check-ins and guest passes. The displayed sample monthly price is $149."},
+    {"question": "Are the membership prices final?", "keywords": ["price", "cost", "fee", "final", "dollar", "currency", "rate"], "answer": "No. The website labels these as sample rates that can be edited before launch. Confirm the real price and currency with the gym team."},
+    {"question": "Are there discounted billing options?", "keywords": ["discount", "quarterly", "half yearly", "half-yearly", "yearly", "annual", "save"], "answer": "The sample pricing page shows quarterly (10% saving), half-yearly (18% saving) and yearly (25% saving) billing options. Confirm the final offers before accepting payment."},
+    {"question": "How do I register for membership?", "keywords": ["register", "registration", "sign up", "membership form", "enquiry", "subscribe"], "answer": "Open the Booking & Contact section, choose Membership Enquiry, enter your name, email, phone number, preferred plan and fitness goal, then submit the form."},
+    {"question": "Is a free trial available?", "keywords": ["free", "trial", "one day", "1 day", "visit"], "answer": "The website includes a Free 1-Day Trial registration form. Choose the trial tab in Booking & Contact, enter your contact details and preferred visit date, and select a program."},
+    {"question": "Can I book a personal trainer?", "keywords": ["personal trainer", "trainer booking", "book trainer", "coach", "pt session"], "answer": "Yes. Use the Personal Trainer tab in Booking & Contact. Select a trainer, date and time slot, then provide your contact details."},
+    {"question": "Who are the trainers?", "keywords": ["trainers", "coach names", "marcus", "elena", "vikram", "maya"], "answer": "The sample coaching profiles shown are Marcus Vance (strength and bodybuilding), Elena Rostova (HIIT and functional training), Vikram Nair (CrossFit and athletic performance), and Maya Lin (yoga, mobility and Zumba). These are sample profiles."},
+    {"question": "What workout programs are offered?", "keywords": ["programs", "classes", "crossfit", "yoga", "zumba", "hiit", "cardio", "weight training"], "answer": "The website lists weight training, strength training, bodybuilding, cardio, HIIT, CrossFit, yoga, Zumba, personal training, functional training, weight loss, muscle building, beginner training and advanced training."},
+    {"question": "Is there a beginner workout program?", "keywords": ["beginner", "newbie", "starting", "first time", "new to gym"], "answer": "Yes. The website includes a Beginner Training program. Start with manageable full-body sessions, learn correct exercise technique and increase training load gradually. Ask a qualified trainer to help with your form."},
+    {"question": "How often should a beginner work out?", "keywords": ["frequency", "how often", "days per week", "weekly workout", "beginner workout"], "answer": "A common starting point is 2–3 strength-training sessions per week with recovery days between sessions. Adjust the plan to your fitness level and follow professional advice if you have an injury or medical concern."},
+    {"question": "How can I work toward weight loss?", "keywords": ["weight loss", "fat loss", "lose weight", "belly fat", "slim"], "answer": "Focus on consistent activity, strength training, balanced meals, adequate sleep and a sustainable calorie deficit. Avoid crash diets. BENZ can suggest general workout and meal ideas, but it is not a medical professional."},
+    {"question": "How can I build muscle?", "keywords": ["muscle gain", "build muscle", "bulking", "hypertrophy", "strength gain"], "answer": "Build muscle with progressive resistance training, sufficient protein and calories, good exercise technique and recovery. Increase weights or repetitions gradually and allow muscles time to recover."},
+    {"question": "What is a good vegetarian protein source?", "keywords": ["vegetarian", "veg", "plant protein", "paneer", "tofu", "dal", "soya"], "answer": "Vegetarian protein options include paneer, tofu, soya chunks, lentils, chickpeas, beans, milk, Greek yogurt and suitable plant-protein products. Choose portions that fit your needs."},
+    {"question": "What are some non-vegetarian protein sources?", "keywords": ["non veg", "non-veg", "chicken", "egg", "fish", "meat protein"], "answer": "Common non-vegetarian protein sources include eggs, chicken, fish and lean meats. Combine them with vegetables, fibre-rich carbohydrates and healthy fats for balanced meals."},
+    {"question": "How much protein do I need?", "keywords": ["protein", "protein intake", "protein per day", "grams"], "answer": "Protein needs depend on body size, activity, goals and health. People who strength train often benefit from a higher protein intake, but there is no single target for everyone. A registered dietitian can personalise it."},
+    {"question": "What is BMI?", "keywords": ["bmi", "body mass index", "bmi calculator"], "answer": "BMI means Body Mass Index. It is calculated from weight and height and is a broad screening measure; it does not directly measure body fat or distinguish muscle from fat. Try the BMI calculator on this website."},
+    {"question": "What is BMR?", "keywords": ["bmr", "basal metabolic rate", "resting calories"], "answer": "BMR is an estimate of the energy your body uses at rest to support basic functions. It is not the same as your total daily calorie requirement. Try the BMR calculator on this website."},
+    {"question": "What is TDEE or daily calorie requirement?", "keywords": ["tdee", "calories", "daily calorie", "calorie requirement", "maintenance calories"], "answer": "TDEE is an estimate of total daily energy expenditure, including activity. The website's Daily Calories calculator estimates a target using your details, activity level and goal. Treat the result as an estimate."},
+    {"question": "How much water should I drink?", "keywords": ["water", "hydration", "drink", "litre", "liter"], "answer": "Hydration needs vary with body size, activity, climate and health. Drink regularly and replace fluids lost through sweating. The website includes a water-intake calculator for a rough estimate."},
+    {"question": "What facilities are available?", "keywords": ["facilities", "equipment", "locker", "shower", "gym floor", "cardio zone"], "answer": "The website describes a strength and weight-training area, cardio zone, personal-training area, group workout studio, lockers and showers. Confirm actual facility availability with the gym team."},
+    {"question": "Can I join group classes?", "keywords": ["group class", "classes", "hiit class", "zumba class", "yoga class", "class schedule"], "answer": "The sample Premium and Elite plans list group-class access, including HIIT, CrossFit, yoga and Zumba. Check the Timetable section and confirm class availability before visiting."},
+    {"question": "How do I send a message to the gym?", "keywords": ["message", "send message", "contact form", "enquiry", "enquiry form"], "answer": "Go to Booking & Contact, select the Contact Us tab, enter your name, email, subject and message, then submit. Your message is stored by the backend for the gym team to review."},
+    {"question": "Does BENZ provide medical advice?", "keywords": ["medical", "doctor", "injury", "health advice", "diagnosis", "safe"], "answer": "No. BENZ provides general fitness information only. It cannot diagnose conditions or replace advice from a doctor, physiotherapist or registered dietitian. Stop exercising if you feel unwell or experience pain."},
+]
+
+
+def answer_benz(message: str) -> tuple[str, Optional[str]]:
+    q = message.lower().strip()
+    bmi_match = re.search(r"(\d{2,3})\s*(?:cm)?[\s,/]+(\d{2,3}(?:\.\d+)?)\s*(?:kg)?", q)
+    if "bmi" in q and bmi_match:
+        height = float(bmi_match.group(1))
+        weight = float(bmi_match.group(2))
+        if 100 <= height <= 240 and 25 <= weight <= 300:
+            bmi = weight / ((height / 100) ** 2)
+            category = "Underweight" if bmi < 18.5 else "Normal range" if bmi < 25 else "Overweight range" if bmi < 30 else "Obesity range"
+            return (
+                f"Your estimated BMI is {bmi:.1f} ({category}) for {height:g} cm and {weight:g} kg. BMI is a broad screening measure; it does not distinguish muscle from fat and is not a diagnosis.",
+                "What is BMI?",
+            )
+
+    words = set(re.findall(r"[a-z0-9]+", q))
+    best_faq: Optional[dict[str, Any]] = None
+    best_score = 0
+    for faq in FAQS:
+        keyword_words: set[str] = set()
+        for keyword in faq["keywords"]:
+            keyword_words.update(re.findall(r"[a-z0-9]+", keyword.lower()))
+        score = len(words & keyword_words)
+        if faq["question"].lower() in q:
+            score += 4
+        if score > best_score:
+            best_score = score
+            best_faq = faq
+
+    if best_faq and best_score >= 1:
+        return best_faq["answer"], best_faq["question"]
+
+    if any(greeting in q for greeting in ["hi", "hello", "hey", "good morning", "good evening"]):
+        return "Hey! Welcome to POWER HOUSE. Ask me about membership plans, timings, trainers, workouts, nutrition or our fitness calculators.", None
+
+    return (
+        "I can help with POWER HOUSE memberships, opening hours, trainers, bookings, workout programs, beginner training, nutrition, BMI, BMR, calories and hydration. Try asking one of those questions, or contact the gym team for anything not covered here.",
+        None,
+    )
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "POWER HOUSE API", "timestamp": utc_now()}
+
+
+@app.get("/api/plans")
+def get_plans() -> dict[str, Any]:
+    return {"count": len(PLANS), "plans": PLANS, "note": "Prices are sample website values and must be confirmed before launch."}
+
+
+@app.get("/api/faqs")
+def get_faqs() -> dict[str, Any]:
+    return {"count": len(FAQS), "faqs": [{"question": item["question"], "answer": item["answer"]} for item in FAQS]}
+
+
+@app.post("/api/benz-chat")
+def benz_chat(payload: ChatRequest) -> dict[str, Any]:
+    message = payload.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Message cannot be empty.")
+    reply, matched_question = answer_benz(message)
+    return {"reply": reply, "matched_question": matched_question, "mode": "FAQ-powered demo assistant"}
+
+
+@app.post("/api/members", status_code=status.HTTP_201_CREATED)
+def create_member(payload: MemberCreate) -> dict[str, Any]:
+    data = payload.model_dump()
+    data["email"] = clean_email(data["email"])
+    data["phone"] = clean_phone(data["phone"])
+    data["name"] = data["name"].strip()
+    data["plan"] = data["plan"].strip()
+    data["goal"] = data["goal"].strip()
+    data["created_at"] = utc_now()
+    record = insert_row("members", data)
+    return {"message": "Membership enquiry saved successfully.", "member": record}
+
+
+@app.get("/api/members", dependencies=[Depends(require_admin)])
+def get_members(limit: int = 100) -> dict[str, Any]:
+    rows = list_rows("members", max(1, min(limit, 500)))
+    return {"count": len(rows), "members": rows}
+
+
+@app.get("/api/members/{member_id}", dependencies=[Depends(require_admin)])
+def get_member(member_id: int) -> dict[str, Any]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Member not found.")
+    return {"member": dict(row)}
+
+
+@app.put("/api/members/{member_id}", dependencies=[Depends(require_admin)])
+def update_member(member_id: int, payload: MemberUpdate) -> dict[str, Any]:
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="Provide at least one field to update.")
+    if "email" in updates and updates["email"] is not None:
+        updates["email"] = clean_email(updates["email"])
+    if "phone" in updates and updates["phone"] is not None:
+        updates["phone"] = clean_phone(updates["phone"])
+    for key in ["name", "plan", "goal", "status"]:
+        if key in updates and isinstance(updates[key], str):
+            updates[key] = updates[key].strip()
+    assignments = ", ".join(f"{key} = ?" for key in updates)
+    with get_connection() as conn:
+        cursor = conn.execute(
+            f"UPDATE members SET {assignments} WHERE id = ?",
+            [*updates.values(), member_id],
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Member not found.")
+    return {"message": "Member updated successfully.", "member": dict(row)}
+
+
+@app.delete("/api/members/{member_id}", dependencies=[Depends(require_admin)])
+def delete_member(member_id: int) -> dict[str, str]:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM members WHERE id = ?", (member_id,))
+        conn.commit()
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Member not found.")
+    return {"message": "Member deleted successfully."}
+
+
+@app.post("/api/trainer-bookings", status_code=status.HTTP_201_CREATED)
+def create_trainer_booking(payload: TrainerBookingCreate) -> dict[str, Any]:
+    data = payload.model_dump()
+    data["booking_date"] = data["booking_date"].isoformat()
+    data["email"] = clean_email(data["email"])
+    data["phone"] = clean_phone(data["phone"])
+    data["created_at"] = utc_now()
+    record = insert_row("trainer_bookings", data)
+    return {"message": "Trainer session request saved successfully.", "booking": record}
+
+
+@app.get("/api/trainer-bookings", dependencies=[Depends(require_admin)])
+def get_trainer_bookings(limit: int = 100) -> dict[str, Any]:
+    rows = list_rows("trainer_bookings", max(1, min(limit, 500)))
+    return {"count": len(rows), "bookings": rows}
+
+
+@app.post("/api/trial-bookings", status_code=status.HTTP_201_CREATED)
+def create_trial_booking(payload: TrialBookingCreate) -> dict[str, Any]:
+    data = payload.model_dump()
+    data["visit_date"] = data["visit_date"].isoformat()
+    data["email"] = clean_email(data["email"])
+    data["phone"] = clean_phone(data["phone"])
+    data["created_at"] = utc_now()
+    record = insert_row("trial_bookings", data)
+    return {"message": "Free trial request saved successfully.", "booking": record}
+
+
+@app.get("/api/trial-bookings", dependencies=[Depends(require_admin)])
+def get_trial_bookings(limit: int = 100) -> dict[str, Any]:
+    rows = list_rows("trial_bookings", max(1, min(limit, 500)))
+    return {"count": len(rows), "bookings": rows}
+
+
+@app.post("/api/contact", status_code=status.HTTP_201_CREATED)
+def create_contact_message(payload: ContactCreate) -> dict[str, Any]:
+    data = payload.model_dump()
+    data["email"] = clean_email(data["email"])
+    data["created_at"] = utc_now()
+    record = insert_row("contact_messages", data)
+    return {"message": "Your message was sent successfully.", "contact": {"id": record["id"], "status": record["status"]}}
+
+
+@app.get("/api/contact", dependencies=[Depends(require_admin)])
+def get_contact_messages(limit: int = 100) -> dict[str, Any]:
+    rows = list_rows("contact_messages", max(1, min(limit, 500)))
+    return {"count": len(rows), "messages": rows}
+
+
+@app.post("/api/newsletter", status_code=status.HTTP_201_CREATED)
+def subscribe_newsletter(payload: NewsletterCreate) -> dict[str, str]:
+    email = clean_email(payload.email)
+    try:
+        insert_row("newsletter_subscribers", {"email": email, "created_at": utc_now()})
+    except sqlite3.IntegrityError:
+        return {"message": "This email is already subscribed."}
+    return {"message": "You are subscribed to the POWER HOUSE newsletter."}
+
+
+@app.get("/api/dashboard/stats", dependencies=[Depends(require_admin)])
+def dashboard_stats() -> dict[str, Any]:
+    with get_connection() as conn:
+        totals = {}
+        for table in ["members", "trainer_bookings", "trial_bookings", "contact_messages", "newsletter_subscribers"]:
+            totals[table] = conn.execute(f"SELECT COUNT(*) AS total FROM {table}").fetchone()["total"]
+    return {"stats": totals}
+
+
+@app.get("/", include_in_schema=False)
+def serve_home() -> FileResponse:
+    return FileResponse(ROOT_DIR / "index.html")
+
+
+@app.get("/style.css", include_in_schema=False)
+def serve_styles() -> FileResponse:
+    return FileResponse(ROOT_DIR / "style.css", media_type="text/css")
+
+
+@app.get("/script.js", include_in_schema=False)
+def serve_script() -> FileResponse:
+    return FileResponse(ROOT_DIR / "script.js", media_type="application/javascript")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> dict[str, str]:
+    return {"message": "No custom favicon configured."}
